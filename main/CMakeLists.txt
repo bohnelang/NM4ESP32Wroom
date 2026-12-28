@@ -1,5 +1,5 @@
 idf_component_register(
     SRCS "app_main.c" "wifi_service.c" "storage.c" "http_service.c"
     INCLUDE_DIRS "."
-    REQUIRES nvs_flash esp_wifi esp_event esp_netif esp_http_server lwip
+    REQUIRES nvs_flash esp_wifi esp_event esp_netif esp_http_server lwip json
 )

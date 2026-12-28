@@ -1,0 +1,15 @@
+menu "NM4ESP32Wroom Configuration"
+
+config APP_WIFI_SSID
+    string "Wi-Fi SSID"
+    default ""
+    help
+        Wi-Fi network name. Leave empty to use credentials stored in NVS.
+
+config APP_WIFI_PASSWORD
+    string "Wi-Fi password"
+    default ""
+    help
+        Wi-Fi password. Leave empty to use credentials stored in NVS.
+
+endmenu
