@@ -2,6 +2,7 @@
 #include "http_service.h"
 #include "mining_engine.h"
 #include "storage.h"
+#include "stratum_client.h"
 #include "wifi_service.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -9,6 +10,7 @@
 #include "esp_sntp.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <inttypes.h>
 
 static const char *TAG = APP_NAME;
 
@@ -27,6 +29,16 @@ static void mining_result(uint32_t nonce, const uint8_t hash[32],
              block_candidate ? "Block" : "Share", nonce);
 }
 
+static void stratum_notify(const cJSON *params)
+{
+    char *json = cJSON_PrintUnformatted(params);
+    if (json) {
+        ESP_LOGI("stratum", "Job notification received (%u bytes); job assembly pending",
+                 (unsigned)strlen(json));
+        cJSON_free(json);
+    }
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "%s %s starting (headless / ESP32-WROOM-32)", APP_NAME, APP_VERSION);
@@ -40,6 +52,13 @@ void app_main(void)
         time_service_start();
         ESP_ERROR_CHECK(http_service_start());
         ESP_LOGI(TAG, "HTTP health endpoint available at http://<device-ip>/health");
+        if (CONFIG_APP_POOL_HOST[0] && CONFIG_APP_WALLET[0]) {
+            ESP_ERROR_CHECK(stratum_client_start(CONFIG_APP_POOL_HOST,
+                CONFIG_APP_POOL_PORT, CONFIG_APP_WALLET,
+                CONFIG_APP_POOL_PASSWORD, stratum_notify));
+        } else {
+            ESP_LOGW(TAG, "Pool host/wallet not configured; Stratum remains disabled");
+        }
     } else {
         ESP_LOGW(TAG, "Wi-Fi not started (%s); configure credentials before enabling network services",
                  esp_err_to_name(wifi_err));

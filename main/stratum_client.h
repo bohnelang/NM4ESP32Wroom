@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 #include "esp_err.h"
 #include "cJSON.h"
 typedef void (*stratum_notify_cb_t)(const cJSON *params);

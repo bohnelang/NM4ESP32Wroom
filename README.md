@@ -14,30 +14,29 @@ idf.py build
 idf.py -p PORT flash monitor
 ```
 
-Set the station SSID/password under **NM4ESP32Wroom Configuration** or store
-them in NVS namespace `nm4cfg`, keys `wifi_ssid` and `wifi_pass`. NVS values
-take precedence over menuconfig defaults. Once connected, `GET /health`
-returns Wi-Fi, uptime and mining counters.
+Configure Wi-Fi SSID/password and the Stratum pool hostname, port, wallet and
+pool password under **NM4ESP32Wroom Configuration**. Alternatively, Wi-Fi
+credentials may be stored in NVS namespace `nm4cfg`, keys `wifi_ssid` and
+`wifi_pass`. Once connected, `GET /health` returns Wi-Fi, uptime and mining
+counters.
 
-## Implemented in this branch
+## Implemented
 
 - ESP-IDF startup, NVS initialization and Wi-Fi station connection/retry
 - SNTP synchronization through ESP-IDF
 - Native HTTP health endpoint (ESP-IDF HTTP server + cJSON)
-- Isolated native SHA256(SHA256(80-byte-header)) mining engine using mbedTLS
+- Isolated native SHA256(SHA256(80-byte-header)) engine using mbedTLS
 - Nonce search, share/block target comparison, callback and counters
-
-The mining engine accepts a fully assembled 80-byte header and little-endian
-share/block targets via `mining_engine_start()`. It is not yet connected to a
-pool; no mining job is generated until the Stratum job builder is ported.
+- Native Stratum TCP connection loop, subscribe/authorize requests, and
+  handling of `mining.notify` / `mining.set_difficulty` messages
 
 ## Remaining porting work
 
-The original Arduino SHA hardware-register implementation, Stratum TCP client
-and JSON-RPC parsing, coinbase/merkle job assembly, pool failover, web
-configuration/authentication, JWT, persistent miner settings, monitoring and
-submission queue still need to be migrated. This branch is a staged native
-port, **not yet feature-complete and not yet a functional pool miner**.
+This is **not yet a functional pool miner**. The received Stratum job is logged
+but coinbase/merkle/header assembly is still missing, as is feeding completed
+jobs into `mining_engine_start()`. Submission JSON-RPC, response correlation,
+pool failover, the original web configuration/authentication UI, JWT, full
+persistent settings and monitor migration remain to be implemented.
 
 At the platform layer, ArduinoJson is replaced by ESP-IDF cJSON and NTPClient
 by ESP-IDF SNTP. A native JWT implementation can use ESP-IDF mbedTLS when
