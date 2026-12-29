@@ -12,7 +12,8 @@ static mining_job_t s_job;
 static mining_stats_t s_stats;
 static mining_result_cb_t s_callback;
 static void *s_callback_ctx;
-static volatile bool s_has_job;
+static bool s_has_job;
+static uint32_t s_job_generation;
 
 static void put_le32(uint8_t *p, uint32_t v)
 {
@@ -20,8 +21,6 @@ static void put_le32(uint8_t *p, uint32_t v)
     p[2] = (uint8_t)(v >> 16); p[3] = (uint8_t)(v >> 24);
 }
 
-/* SHA256(SHA256(header)); mbedTLS digest bytes are compared as a little-endian
- * Bitcoin uint256, i.e. from byte 31 down to byte 0 against the LE target. */
 static bool hash_meets_target(const uint8_t hash[32], const uint8_t target[32])
 {
     for (int i = 31; i >= 0; --i) {
@@ -40,32 +39,56 @@ static esp_err_t double_sha256(const uint8_t header[80], uint8_t digest[32])
     return rc == 0 ? ESP_OK : ESP_FAIL;
 }
 
+static bool load_job(mining_job_t *job, uint32_t *generation)
+{
+    bool available;
+    portENTER_CRITICAL(&s_lock);
+    available = s_has_job;
+    if (available) {
+        *job = s_job;
+        *generation = s_job_generation;
+        s_stats.running = true;
+    } else {
+        s_stats.running = false;
+    }
+    portEXIT_CRITICAL(&s_lock);
+    return available;
+}
+
+static bool job_is_current(uint32_t generation)
+{
+    bool current;
+    portENTER_CRITICAL(&s_lock);
+    current = s_has_job && s_job_generation == generation;
+    portEXIT_CRITICAL(&s_lock);
+    return current;
+}
+
 static void miner_task(void *arg)
 {
     (void)arg;
     uint8_t header[80], hash[32];
-    uint32_t nonce = 0;
     for (;;) {
-        if (!s_has_job) {
+        mining_job_t job;
+        uint32_t generation;
+        if (!load_job(&job, &generation)) {
             vTaskDelay(pdMS_TO_TICKS(50));
             continue;
         }
-        mining_job_t job;
-        portENTER_CRITICAL(&s_lock);
-        job = s_job;
-        portEXIT_CRITICAL(&s_lock);
         memcpy(header, job.header, sizeof(header));
-        nonce = job.first_nonce;
-        s_stats.running = true;
+        uint32_t nonce = job.first_nonce;
 
-        while (s_has_job) {
+        /* A new notify must interrupt the previous job immediately. */
+        while (job_is_current(generation)) {
             put_le32(&header[76], nonce);
             if (double_sha256(header, hash) == ESP_OK &&
                 hash_meets_target(hash, job.share_target)) {
                 bool block = hash_meets_target(hash, job.block_target);
                 portENTER_CRITICAL(&s_lock);
-                s_stats.shares++;
-                if (block) s_stats.blocks++;
+                if (s_job_generation == generation) {
+                    s_stats.shares++;
+                    if (block) s_stats.blocks++;
+                }
                 portEXIT_CRITICAL(&s_lock);
                 if (s_callback) s_callback(nonce, hash, block, s_callback_ctx);
             }
@@ -76,7 +99,6 @@ static void miner_task(void *arg)
             nonce += job.nonce_stride ? job.nonce_stride : 1;
             if ((nonce & 0x3ffu) == 0) taskYIELD();
         }
-        s_stats.running = false;
     }
 }
 
@@ -98,6 +120,7 @@ esp_err_t mining_engine_start(const mining_job_t *job)
     if (!job) return ESP_ERR_INVALID_ARG;
     portENTER_CRITICAL(&s_lock);
     memcpy(&s_job, job, sizeof(s_job));
+    ++s_job_generation;
     s_has_job = true;
     portEXIT_CRITICAL(&s_lock);
     return ESP_OK;
@@ -105,7 +128,10 @@ esp_err_t mining_engine_start(const mining_job_t *job)
 
 void mining_engine_stop(void)
 {
+    portENTER_CRITICAL(&s_lock);
     s_has_job = false;
+    ++s_job_generation;
+    portEXIT_CRITICAL(&s_lock);
 }
 
 void mining_engine_get_stats(mining_stats_t *out)
