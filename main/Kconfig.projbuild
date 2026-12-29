@@ -12,4 +12,21 @@ config APP_WIFI_PASSWORD
     help
         Wi-Fi password. Leave empty to use credentials stored in NVS.
 
+config APP_POOL_HOST
+    string "Stratum pool hostname"
+    default ""
+
+config APP_POOL_PORT
+    int "Stratum pool port"
+    range 1 65535
+    default 3333
+
+config APP_WALLET
+    string "Mining wallet / worker"
+    default ""
+
+config APP_POOL_PASSWORD
+    string "Pool password"
+    default "x"
+
 endmenu

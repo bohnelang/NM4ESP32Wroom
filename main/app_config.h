@@ -10,10 +10,21 @@
 #define APP_HTTP_PORT            80
 #define APP_DEFAULT_NTP_SERVER   "pool.ntp.org"
 
-/* Configure station credentials with idf.py menuconfig. */
 #ifndef CONFIG_APP_WIFI_SSID
 #define CONFIG_APP_WIFI_SSID ""
 #endif
 #ifndef CONFIG_APP_WIFI_PASSWORD
 #define CONFIG_APP_WIFI_PASSWORD ""
+#endif
+#ifndef CONFIG_APP_POOL_HOST
+#define CONFIG_APP_POOL_HOST ""
+#endif
+#ifndef CONFIG_APP_POOL_PORT
+#define CONFIG_APP_POOL_PORT 3333
+#endif
+#ifndef CONFIG_APP_WALLET
+#define CONFIG_APP_WALLET ""
+#endif
+#ifndef CONFIG_APP_POOL_PASSWORD
+#define CONFIG_APP_POOL_PASSWORD "x"
 #endif
