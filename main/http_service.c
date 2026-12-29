@@ -7,7 +7,7 @@
 #include "cJSON.h"
 #include <stdio.h>
 
-static esp_err_t health_get(httpd_req_t *req)
+static esp_err_t status_get(httpd_req_t *req)
 {
     mining_stats_t stats = {0};
     mining_engine_get_stats(&stats);
@@ -21,6 +21,7 @@ static esp_err_t health_get(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "hashes", (double)stats.hashes);
     cJSON_AddNumberToObject(root, "shares", (double)stats.shares);
     cJSON_AddNumberToObject(root, "blocks", (double)stats.blocks);
+    cJSON_AddNumberToObject(root, "last_nonce", (double)stats.last_nonce);
     cJSON_AddBoolToObject(root, "mining", stats.running);
     char *body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
@@ -38,6 +39,14 @@ esp_err_t http_service_start(void)
     httpd_handle_t server = NULL;
     esp_err_t err = httpd_start(&server, &cfg);
     if (err != ESP_OK) return err;
-    const httpd_uri_t health = {.uri = "/health", .method = HTTP_GET, .handler = health_get, .user_ctx = NULL};
-    return httpd_register_uri_handler(server, &health);
+
+    const httpd_uri_t health = {
+        .uri = "/health", .method = HTTP_GET, .handler = status_get, .user_ctx = NULL
+    };
+    const httpd_uri_t stats = {
+        .uri = "/stats", .method = HTTP_GET, .handler = status_get, .user_ctx = NULL
+    };
+    err = httpd_register_uri_handler(server, &health);
+    if (err != ESP_OK) return err;
+    return httpd_register_uri_handler(server, &stats);
 }
