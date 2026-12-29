@@ -30,7 +30,7 @@ static int send_all(int fd, const char *data, size_t length)
 static int send_rpc(int fd, const char *method, cJSON *params)
 {
     cJSON *root = cJSON_CreateObject();
-    if (!root) return -1;
+    if (!root) { cJSON_Delete(params); return -1; }
     cJSON_AddNumberToObject(root, "id", ++s_rpc_id);
     cJSON_AddStringToObject(root, "method", method);
     cJSON_AddItemToObject(root, "params", params);
@@ -95,9 +95,8 @@ static int connect_pool(void)
     return fd;
 }
 
-/* Consume newline-delimited JSON while preserving partial lines between recv calls. */
 static bool receive_line(int fd, char *buffer, size_t capacity, size_t *used,
-                        char *line, size_t line_capacity)
+                         char *line, size_t line_capacity)
 {
     for (;;) {
         char *newline = memchr(buffer, '\n', *used);
@@ -132,16 +131,16 @@ static void stratum_task(void *arg)
         }
         ESP_LOGI(TAG, "Connected to %s:%u", s_host, (unsigned)s_port);
         s_rpc_id = 0;
+        size_t used = 0;
         cJSON *subscribe_params = cJSON_CreateArray();
+        if (!subscribe_params) {
+            close(fd); vTaskDelay(pdMS_TO_TICKS(5000)); continue;
+        }
         cJSON_AddItemToArray(subscribe_params, cJSON_CreateString("NM4ESP32Wroom/0.1.0"));
-        if (!subscribe_params || send_rpc(fd, "mining.subscribe", subscribe_params) != 0) {
-            if (subscribe_params) cJSON_Delete(subscribe_params);
-            close(fd);
-            vTaskDelay(pdMS_TO_TICKS(5000));
-            continue;
+        if (send_rpc(fd, "mining.subscribe", subscribe_params) != 0) {
+            close(fd); vTaskDelay(pdMS_TO_TICKS(5000)); continue;
         }
 
-        size_t used = 0;
         bool subscribed = false;
         while (receive_line(fd, rx, sizeof(rx), &used, line, sizeof(line))) {
             if (line_is_response_id(line, 1)) {
@@ -154,18 +153,20 @@ static void stratum_task(void *arg)
         bool authorized = false;
         if (subscribed) {
             cJSON *auth_params = cJSON_CreateArray();
-            cJSON_AddItemToArray(auth_params, cJSON_CreateString(s_wallet));
-            cJSON_AddItemToArray(auth_params, cJSON_CreateString(s_password));
-            if (send_rpc(fd, "mining.authorize", auth_params) == 0) {
-                while (receive_line(fd, rx, sizeof(rx), &used, line, sizeof(line))) {
-                    if (line_is_response_id(line, 2)) {
-                        cJSON *response = cJSON_Parse(line);
-                        cJSON *result = response ? cJSON_GetObjectItem(response, "result") : NULL;
-                        authorized = cJSON_IsTrue(result);
-                        if (response) cJSON_Delete(response);
-                        break;
+            if (auth_params) {
+                cJSON_AddItemToArray(auth_params, cJSON_CreateString(s_wallet));
+                cJSON_AddItemToArray(auth_params, cJSON_CreateString(s_password));
+                if (send_rpc(fd, "mining.authorize", auth_params) == 0) {
+                    while (receive_line(fd, rx, sizeof(rx), &used, line, sizeof(line))) {
+                        if (line_is_response_id(line, 2)) {
+                            cJSON *response = cJSON_Parse(line);
+                            cJSON *result = response ? cJSON_GetObjectItem(response, "result") : NULL;
+                            authorized = cJSON_IsTrue(result);
+                            if (response) cJSON_Delete(response);
+                            break;
+                        }
+                        handle_line(line);
                     }
-                    handle_line(line);
                 }
             }
         }
