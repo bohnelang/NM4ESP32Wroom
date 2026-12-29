@@ -1,6 +1,7 @@
 #include "http_service.h"
 #include "app_config.h"
 #include "wifi_service.h"
+#include "mining_engine.h"
 #include "esp_http_server.h"
 #include "esp_timer.h"
 #include "cJSON.h"
@@ -8,6 +9,8 @@
 
 static esp_err_t health_get(httpd_req_t *req)
 {
+    mining_stats_t stats = {0};
+    mining_engine_get_stats(&stats);
     cJSON *root = cJSON_CreateObject();
     if (!root) return ESP_ERR_NO_MEM;
     cJSON_AddStringToObject(root, "name", APP_NAME);
@@ -15,6 +18,10 @@ static esp_err_t health_get(httpd_req_t *req)
     cJSON_AddStringToObject(root, "target", "esp32");
     cJSON_AddBoolToObject(root, "wifi_connected", wifi_service_is_connected());
     cJSON_AddNumberToObject(root, "uptime_ms", (double)(esp_timer_get_time() / 1000));
+    cJSON_AddNumberToObject(root, "hashes", (double)stats.hashes);
+    cJSON_AddNumberToObject(root, "shares", (double)stats.shares);
+    cJSON_AddNumberToObject(root, "blocks", (double)stats.blocks);
+    cJSON_AddBoolToObject(root, "mining", stats.running);
     char *body = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!body) return ESP_ERR_NO_MEM;

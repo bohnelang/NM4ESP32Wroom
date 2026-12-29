@@ -1,5 +1,6 @@
 #include "app_config.h"
 #include "http_service.h"
+#include "mining_engine.h"
 #include "storage.h"
 #include "wifi_service.h"
 #include "esp_event.h"
@@ -18,12 +19,21 @@ static void time_service_start(void)
     esp_sntp_init();
 }
 
+static void mining_result(uint32_t nonce, const uint8_t hash[32],
+                          bool block_candidate, void *ctx)
+{
+    (void)hash; (void)ctx;
+    ESP_LOGI("miner", "%s candidate nonce=%08" PRIx32,
+             block_candidate ? "Block" : "Share", nonce);
+}
+
 void app_main(void)
 {
     ESP_LOGI(TAG, "%s %s starting (headless / ESP32-WROOM-32)", APP_NAME, APP_VERSION);
     ESP_ERROR_CHECK(storage_init());
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+    ESP_ERROR_CHECK(mining_engine_init(mining_result, NULL));
 
     esp_err_t wifi_err = wifi_service_start();
     if (wifi_err == ESP_OK) {
@@ -35,7 +45,5 @@ void app_main(void)
                  esp_err_to_name(wifi_err));
     }
 
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(10000));
-    }
+    for (;;) vTaskDelay(pdMS_TO_TICKS(10000));
 }

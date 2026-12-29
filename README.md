@@ -1,12 +1,11 @@
 # NM4ESP32Wroom — ESP-IDF headless port
 
-This branch is the native ESP-IDF headless target for the **classic ESP32**
-(ESP32-WROOM-32). Display hardware and display-specific dependencies are
-intentionally excluded: ILI9341, ST7789, TFT_eSPI, XPT2046, PNGdec and QRCode.
+Native ESP-IDF project for the classic ESP32 / ESP32-WROOM-32 only. No
+Arduino-as-component and no display variants are included.
 
 ## Build
 
-Use ESP-IDF 5.3.x or compatible with the classic ESP32 target:
+Use ESP-IDF 5.3.x (or a compatible ESP-IDF 5.x release):
 
 ```sh
 idf.py set-target esp32
@@ -15,33 +14,38 @@ idf.py build
 idf.py -p PORT flash monitor
 ```
 
-Set the station SSID and password under **NM4ESP32Wroom Configuration**, or
-store credentials under NVS namespace `nm4cfg` using keys `wifi_ssid` and
-`wifi_pass`. NVS credentials take precedence over menuconfig defaults.
+Set the station SSID/password under **NM4ESP32Wroom Configuration** or store
+them in NVS namespace `nm4cfg`, keys `wifi_ssid` and `wifi_pass`. NVS values
+take precedence over menuconfig defaults. Once connected, `GET /health`
+returns Wi-Fi, uptime and mining counters.
 
-Once Wi-Fi is connected, the firmware starts an HTTP endpoint:
-`GET http://<device-ip>/health`.
+## Implemented in this branch
 
-## Port status — important
+- ESP-IDF startup, NVS initialization and Wi-Fi station connection/retry
+- SNTP synchronization through ESP-IDF
+- Native HTTP health endpoint (ESP-IDF HTTP server + cJSON)
+- Isolated native SHA256(SHA256(80-byte-header)) mining engine using mbedTLS
+- Nonce search, share/block target comparison, callback and counters
 
-This is an initial native ESP-IDF foundation, **not yet a complete BitsyMiner
-port**. It currently provides:
-- ESP-IDF startup and NVS initialization
-- Wi-Fi station connection and retry handling
-- SNTP time synchronization
-- an HTTP health endpoint returning JSON via ESP-IDF cJSON
+The mining engine accepts a fully assembled 80-byte header and little-endian
+share/block targets via `mining_engine_start()`. It is not yet connected to a
+pool; no mining job is generated until the Stratum job builder is ported.
 
-The original Arduino miner/SHA-256 engine, Stratum protocol/session handling,
-web configuration UI, monitor counters, JWT/authentication flow and mining
-tasks still need to be migrated and integrated. Arduino-only display paths and
-all ILI9341/ST7789/touch/PNG/QR display code are intentionally omitted.
+## Remaining porting work
+
+The original Arduino SHA hardware-register implementation, Stratum TCP client
+and JSON-RPC parsing, coinbase/merkle job assembly, pool failover, web
+configuration/authentication, JWT, persistent miner settings, monitoring and
+submission queue still need to be migrated. This branch is a staged native
+port, **not yet feature-complete and not yet a functional pool miner**.
 
 At the platform layer, ArduinoJson is replaced by ESP-IDF cJSON and NTPClient
-by ESP-IDF SNTP. A native JWT implementation can use ESP-IDF mbedTLS when the
-original authentication call sites are ported. TFT_eSPI, XPT2046_Touchscreen,
-PNGdec and QRCode are not dependencies in this headless target.
+by ESP-IDF SNTP. A native JWT implementation can use ESP-IDF mbedTLS when
+authentication is ported. TFT_eSPI, XPT2046_Touchscreen, PNGdec and QRCode are
+intentionally absent.
 
 ## Hardware scope
 
-Only `CONFIG_IDF_TARGET="esp32"` is supported. ESP32-S2/S3/C3/C6 targets and
-all display variants are outside the scope of this branch.
+Only `CONFIG_IDF_TARGET="esp32"` / ESP32-WROOM-32 is supported. ILI9341,
+ST7789 and all other display paths are removed. ESP32-S2/S3/C3/C6 are out of
+scope.
