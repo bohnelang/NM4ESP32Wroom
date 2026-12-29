@@ -4,7 +4,6 @@
 #include "freertos/task.h"
 #include "lwip/netdb.h"
 #include "lwip/sockets.h"
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -17,14 +16,47 @@ static stratum_notify_cb_t s_notify;
 static TaskHandle_t s_task;
 static uint32_t s_rpc_id;
 
-static int send_rpc(int fd, const char *method, const char *params_json)
+static int send_all(int fd, const char *data, size_t length)
 {
-    char line[512];
-    int n = snprintf(line, sizeof(line),
-        "{\"id\":%lu,\"method\":\"%s\",\"params\":%s}\n",
-        (unsigned long)++s_rpc_id, method, params_json);
-    if (n <= 0 || n >= (int)sizeof(line)) return -1;
-    return send(fd, line, (size_t)n, 0) == n ? 0 : -1;
+    size_t sent = 0;
+    while (sent < length) {
+        int n = send(fd, data + sent, length - sent, 0);
+        if (n <= 0) return -1;
+        sent += (size_t)n;
+    }
+    return 0;
+}
+
+static int send_rpc(int fd, const char *method, cJSON *params)
+{
+    cJSON *root = cJSON_CreateObject();
+    if (!root) return -1;
+    cJSON_AddNumberToObject(root, "id", ++s_rpc_id);
+    cJSON_AddStringToObject(root, "method", method);
+    cJSON_AddItemToObject(root, "params", params);
+    char *json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!json) return -1;
+    size_t len = strlen(json);
+    char *line = malloc(len + 2);
+    if (!line) { cJSON_free(json); return -1; }
+    memcpy(line, json, len);
+    line[len] = '\n';
+    line[len + 1] = 0;
+    int rc = send_all(fd, line, len + 1);
+    free(line);
+    cJSON_free(json);
+    return rc;
+}
+
+static bool line_is_response_id(const char *line, uint32_t wanted)
+{
+    cJSON *root = cJSON_Parse(line);
+    if (!root) return false;
+    cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "id");
+    bool match = cJSON_IsNumber(id) && id->valueint == (int)wanted;
+    cJSON_Delete(root);
+    return match;
 }
 
 static void handle_line(char *line)
@@ -56,16 +88,41 @@ static int connect_pool(void)
     if (getaddrinfo(s_host, port, &hints, &res) != 0 || !res) return -1;
     int fd = socket(res->ai_family, res->ai_socktype, res->ai_protocol);
     if (fd >= 0 && connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
-        close(fd); fd = -1;
+        close(fd);
+        fd = -1;
     }
     freeaddrinfo(res);
     return fd;
 }
 
+/* Consume newline-delimited JSON while preserving partial lines between recv calls. */
+static bool receive_line(int fd, char *buffer, size_t capacity, size_t *used,
+                        char *line, size_t line_capacity)
+{
+    for (;;) {
+        char *newline = memchr(buffer, '\n', *used);
+        if (newline) {
+            size_t len = (size_t)(newline - buffer);
+            if (len >= line_capacity) return false;
+            memcpy(line, buffer, len);
+            line[len] = 0;
+            size_t remaining = *used - len - 1;
+            memmove(buffer, newline + 1, remaining);
+            *used = remaining;
+            return true;
+        }
+        if (*used >= capacity - 1) return false;
+        int n = recv(fd, buffer + *used, capacity - *used - 1, 0);
+        if (n <= 0) return false;
+        *used += (size_t)n;
+        buffer[*used] = 0;
+    }
+}
+
 static void stratum_task(void *arg)
 {
     (void)arg;
-    char rx[2048];
+    char rx[2048], line[2048];
     for (;;) {
         int fd = connect_pool();
         if (fd < 0) {
@@ -75,50 +132,50 @@ static void stratum_task(void *arg)
         }
         ESP_LOGI(TAG, "Connected to %s:%u", s_host, (unsigned)s_port);
         s_rpc_id = 0;
-        if (send_rpc(fd, "mining.subscribe", "[\"NM4ESP32Wroom/0.1.0\"]") != 0) {
-            close(fd); vTaskDelay(pdMS_TO_TICKS(5000)); continue;
+        cJSON *subscribe_params = cJSON_CreateArray();
+        cJSON_AddItemToArray(subscribe_params, cJSON_CreateString("NM4ESP32Wroom/0.1.0"));
+        if (!subscribe_params || send_rpc(fd, "mining.subscribe", subscribe_params) != 0) {
+            if (subscribe_params) cJSON_Delete(subscribe_params);
+            close(fd);
+            vTaskDelay(pdMS_TO_TICKS(5000));
+            continue;
         }
 
-        int used = 0;
+        size_t used = 0;
+        bool subscribed = false;
+        while (receive_line(fd, rx, sizeof(rx), &used, line, sizeof(line))) {
+            if (line_is_response_id(line, 1)) {
+                subscribed = true;
+                break;
+            }
+            handle_line(line);
+        }
+
         bool authorized = false;
-        while (!authorized) {
-            int n = recv(fd, rx + used, sizeof(rx) - used - 1, 0);
-            if (n <= 0) break;
-            used += n; rx[used] = 0;
-            char *line;
-            while ((line = strchr(rx, '\n')) != NULL) {
-                *line = 0;
-                cJSON *msg = cJSON_Parse(rx);
-                if (msg) {
-                    cJSON *id = cJSON_GetObjectItem(msg, "id");
-                    if (cJSON_IsNumber(id) && id->valueint == 1) {
-                        char params[320];
-                        snprintf(params, sizeof(params), "[\"%s\",\"%s\"]", s_wallet, s_password);
-                        cJSON_Delete(msg);
-                        if (send_rpc(fd, "mining.authorize", params) != 0) break;
-                        authorized = true;
-                        memmove(rx, line + 1, strlen(line + 1) + 1);
-                        used = (int)strlen(rx);
+        if (subscribed) {
+            cJSON *auth_params = cJSON_CreateArray();
+            cJSON_AddItemToArray(auth_params, cJSON_CreateString(s_wallet));
+            cJSON_AddItemToArray(auth_params, cJSON_CreateString(s_password));
+            if (send_rpc(fd, "mining.authorize", auth_params) == 0) {
+                while (receive_line(fd, rx, sizeof(rx), &used, line, sizeof(line))) {
+                    if (line_is_response_id(line, 2)) {
+                        cJSON *response = cJSON_Parse(line);
+                        cJSON *result = response ? cJSON_GetObjectItem(response, "result") : NULL;
+                        authorized = cJSON_IsTrue(result);
+                        if (response) cJSON_Delete(response);
                         break;
                     }
-                    cJSON_Delete(msg);
+                    handle_line(line);
                 }
-                memmove(rx, line + 1, strlen(line + 1) + 1);
-                used = (int)strlen(rx);
             }
-            if (used >= (int)sizeof(rx) - 2) used = 0;
         }
 
         if (authorized) {
-            ESP_LOGI(TAG, "Subscribe response received; authorization request sent");
-            while (1) {
-                int n = recv(fd, rx, sizeof(rx) - 1, 0);
-                if (n <= 0) break;
-                rx[n] = 0;
-                char *save = NULL;
-                for (char *line = strtok_r(rx, "\n", &save); line;
-                     line = strtok_r(NULL, "\n", &save)) handle_line(line);
-            }
+            ESP_LOGI(TAG, "Pool authorization accepted");
+            while (receive_line(fd, rx, sizeof(rx), &used, line, sizeof(line)))
+                handle_line(line);
+        } else {
+            ESP_LOGW(TAG, "Pool subscription/authorization failed or connection closed");
         }
         shutdown(fd, SHUT_RDWR);
         close(fd);
