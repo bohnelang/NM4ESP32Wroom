@@ -6,7 +6,9 @@
 #include "lwip/sockets.h"
 #include <errno.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 static const char *TAG = "stratum";
 static char s_host[128], s_wallet[160], s_password[96];
@@ -77,7 +79,6 @@ static void stratum_task(void *arg)
             close(fd); vTaskDelay(pdMS_TO_TICKS(5000)); continue;
         }
 
-        /* Wait for subscribe response before authorize. */
         int used = 0;
         bool authorized = false;
         while (!authorized) {
