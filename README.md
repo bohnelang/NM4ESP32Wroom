@@ -5,14 +5,50 @@ Arduino-as-component and all display variants are excluded.
 
 ## Build
 
-Use ESP-IDF 5.3.x (or a compatible ESP-IDF 5.x release):
+Use ESP-IDF 5.3.x or a compatible ESP-IDF release with the ESP-IDF
+Component Manager installed. The cJSON library is resolved from the component
+registry through `main/idf_component.yml`.
 
 ```sh
 idf.py set-target esp32
+idf.py reconfigure
 idf.py menuconfig
 idf.py build
 idf.py -p PORT flash monitor
 ```
+
+### Dependencies
+
+**External Component Manager dependency** (the only package you need to add
+with `idf.py add-dependency`):
+
+```sh
+idf.py add-dependency "espressif/cjson^1.7.19"
+```
+
+The command above writes the dependency to the main component manifest. This
+repository already contains `main/idf_component.yml` with that dependency,
+so when using this checkout you normally do not need to run the command
+again; `idf.py reconfigure` resolves it automatically.
+
+**ESP-IDF built-in components** used by `main/CMakeLists.txt`:
+
+- `nvs_flash` — NVS configuration storage
+- `esp_wifi` — Wi-Fi station
+- `esp_event` — event loop
+- `esp_netif` — network interfaces
+- `esp_http_server` — HTTP health endpoint
+- `esp_timer` — ESP timer services
+- `lwip` — TCP/IP and Stratum TCP connection
+- `mbedtls` — cryptographic support provided by ESP-IDF
+- `esp_hw_support` — classic ESP32 SoC/DPORT hardware support
+
+These are supplied by ESP-IDF itself and must **not** be added with
+`idf.py add-dependency`.
+
+The old component name `json` is intentionally not listed in
+`REQUIRES`: cJSON is supplied by the external `espressif/cjson` package.
+The C source continues to include `cJSON.h`.
 
 Configure Wi-Fi SSID/password and the Stratum pool hostname, port, wallet and
 pool password under **NM4ESP32Wroom Configuration**. Wi-Fi credentials can
