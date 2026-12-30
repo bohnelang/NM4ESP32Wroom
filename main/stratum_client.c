@@ -13,7 +13,7 @@ static const char *TAG = "stratum";
 static char s_host[128], s_wallet[160], s_password[96];
 static uint16_t s_port;
 static stratum_notify_cb_t s_notify;
-static stratum_difficulty_cb_t s_difficulty;
+static stratum_difficulty_cb_t s_difficulty;\nstatic stratum_subscribe_cb_t s_subscribe;
 static TaskHandle_t s_task;
 static uint32_t s_rpc_id;
 
@@ -191,7 +191,7 @@ static void stratum_task(void *arg)
 esp_err_t stratum_client_start(const char *host, uint16_t port,
                                const char *wallet, const char *password,
                                stratum_notify_cb_t notify_cb,
-                               stratum_difficulty_cb_t difficulty_cb)
+                               stratum_difficulty_cb_t difficulty_cb,\n                               stratum_subscribe_cb_t subscribe_cb)
 {
     if (!host || !*host || !wallet || !*wallet || !password || !port)
         return ESP_ERR_INVALID_ARG;
@@ -202,7 +202,7 @@ esp_err_t stratum_client_start(const char *host, uint16_t port,
     strlcpy(s_password, password, sizeof(s_password));
     s_port = port;
     s_notify = notify_cb;
-    s_difficulty = difficulty_cb;
+    s_difficulty = difficulty_cb;\n    s_subscribe = subscribe_cb;
     if (xTaskCreate(stratum_task, "stratum", 6144, NULL, 4, &s_task) != pdPASS)
         return ESP_ERR_NO_MEM;
     return ESP_OK;

@@ -2,7 +2,7 @@
 #include "http_service.h"
 #include "mining_engine.h"
 #include "storage.h"
-#include "stratum_client.h"
+#include "stratum_client.h"\n#include "stratum_job.h"
 #include "wifi_service.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -13,7 +13,7 @@
 #include <inttypes.h>
 #include <string.h>
 
-static const char *TAG = APP_NAME;
+static const char *TAG = APP_NAME;\nstatic char s_extra_nonce1[65];\nstatic size_t s_extra_nonce2_size;\nstatic double s_pool_difficulty = 1.0;\nstatic char s_job_id[128], s_extra_nonce2[17], s_ntime[9];
 
 static void time_service_start(void)
 {
@@ -65,7 +65,7 @@ void app_main(void)
         if (CONFIG_APP_POOL_HOST[0] && CONFIG_APP_WALLET[0]) {
             ESP_ERROR_CHECK(stratum_client_start(CONFIG_APP_POOL_HOST,
                 CONFIG_APP_POOL_PORT, CONFIG_APP_WALLET,
-                CONFIG_APP_POOL_PASSWORD, stratum_notify, stratum_difficulty));
+                CONFIG_APP_POOL_PASSWORD, stratum_notify, stratum_difficulty, stratum_subscribed));
         } else {
             ESP_LOGW(TAG, "Pool host/wallet not configured; Stratum remains disabled");
         }
