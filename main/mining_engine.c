@@ -111,6 +111,7 @@ static esp_err_t sha_hardware_self_test(void)
     bool little_match = true;
     bool big_match = true;
 
+    xSemaphoreTake(s_sha_mutex, portMAX_DELAY);
     for (unsigned i = 0; i < 16; ++i) s_sha_text[i] = 0;
     s_sha_text[0] = 0x80000000u;
     s_sha_text[15] = 0;
@@ -125,8 +126,12 @@ static esp_err_t sha_hardware_self_test(void)
         write_be32(candidate + i * 4, s_sha_text[i]);
     if (memcmp(candidate, expected, sizeof(expected)) != 0) big_match = false;
 
-    if (!little_match && !big_match) return ESP_FAIL;
+    if (!little_match && !big_match) {
+        xSemaphoreGive(s_sha_mutex);
+        return ESP_FAIL;
+    }
     s_digest_words_little_endian = little_match;
+    xSemaphoreGive(s_sha_mutex);
     return ESP_OK;
 }
 
@@ -223,7 +228,8 @@ static void sha256_header_midstate(const uint8_t header[80], uint32_t midstate[8
     sha_load();
 
     for (unsigned i = 0; i < 8; ++i)
-        midstate[i] = s_sha_text[i];
+        midstate[i] = s_digest_words_little_endian
+            ? __builtin_bswap32(s_sha_text[i]) : s_sha_text[i];
 
     xSemaphoreGive(s_sha_mutex);
 }
@@ -259,7 +265,11 @@ static void sha256d_header_hw(const uint8_t header[80], uint32_t nonce,
     sha_continue();
     sha_load();
 
-    /* The first digest is now in words 0..7. Hash its 32 bytes. */
+    /* Normalize the first digest words before using them as the second input block. */
+    if (s_digest_words_little_endian) {
+        for (unsigned i = 0; i < 8; ++i)
+            s_sha_text[i] = __builtin_bswap32(s_sha_text[i]);
+    }
     s_sha_text[8] = 0x80000000u;
     s_sha_text[15] = 0x00000100u;
     sha_start();
