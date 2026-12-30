@@ -24,6 +24,7 @@ typedef void (*mining_result_cb_t)(uint32_t nonce, const uint8_t hash[32],
 
 esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx);
 esp_err_t mining_engine_start(const mining_job_t *job);
+esp_err_t mining_engine_set_share_target(const uint8_t target[32]);
 void mining_engine_stop(void);
 void mining_engine_get_stats(mining_stats_t *out);
 

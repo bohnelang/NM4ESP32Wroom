@@ -30,6 +30,15 @@ static void mining_result(uint32_t nonce, const uint8_t hash[32],
              block_candidate ? "Block" : "Share", nonce);
 }
 
+static void stratum_difficulty(double difficulty)
+{
+    uint8_t target[32];
+    esp_err_t err = mining_target_from_difficulty(difficulty, target);
+    if (err == ESP_OK) err = mining_engine_set_share_target(target);
+    if (err != ESP_OK)
+        ESP_LOGI("stratum", "Difficulty %.8g cached; target applies when next job arrives", difficulty);
+}
+
 static void stratum_notify(const cJSON *params)
 {
     char *json = cJSON_PrintUnformatted(params);
@@ -56,7 +65,7 @@ void app_main(void)
         if (CONFIG_APP_POOL_HOST[0] && CONFIG_APP_WALLET[0]) {
             ESP_ERROR_CHECK(stratum_client_start(CONFIG_APP_POOL_HOST,
                 CONFIG_APP_POOL_PORT, CONFIG_APP_WALLET,
-                CONFIG_APP_POOL_PASSWORD, stratum_notify));
+                CONFIG_APP_POOL_PASSWORD, stratum_notify, stratum_difficulty));
         } else {
             ESP_LOGW(TAG, "Pool host/wallet not configured; Stratum remains disabled");
         }

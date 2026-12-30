@@ -132,6 +132,20 @@ esp_err_t mining_engine_start(const mining_job_t *job)
     return ESP_OK;
 }
 
+esp_err_t mining_engine_set_share_target(const uint8_t target[32])
+{
+    if (!target) return ESP_ERR_INVALID_ARG;
+    portENTER_CRITICAL(&s_lock);
+    if (!s_has_job) {
+        portEXIT_CRITICAL(&s_lock);
+        return ESP_ERR_INVALID_STATE;
+    }
+    memcpy(s_job.share_target, target, 32);
+    ++s_job_generation;
+    portEXIT_CRITICAL(&s_lock);
+    return ESP_OK;
+}
+
 void mining_engine_stop(void)
 {
     portENTER_CRITICAL(&s_lock);
