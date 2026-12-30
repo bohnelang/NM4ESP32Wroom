@@ -90,7 +90,13 @@ static void miner_task(void *arg)
                     if (block) s_stats.blocks++;
                 }
                 portEXIT_CRITICAL(&s_lock);
-                if (s_callback) s_callback(nonce, hash, block, s_callback_ctx);
+                /*
+                 * A notify may arrive between the hash check and callback.
+                 * Re-check the generation so an obsolete job is not reported
+                 * as a valid share after the pool has replaced it.
+                 */
+                if (s_callback && job_is_current(generation))
+                    s_callback(nonce, hash, block, s_callback_ctx);
             }
             portENTER_CRITICAL(&s_lock);
             s_stats.hashes++;
