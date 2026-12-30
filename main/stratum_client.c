@@ -82,6 +82,17 @@ static void handle_line(char *line)
                 s_difficulty(d->valuedouble);
         }
     }
+    cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "id");
+    if (cJSON_IsNumber(id) && !method) {
+        cJSON *result = cJSON_GetObjectItemCaseSensitive(root, "result");
+        cJSON *error = cJSON_GetObjectItemCaseSensitive(root, "error");
+        if (cJSON_IsTrue(result)) ESP_LOGI(TAG, "Pool accepted share (rpc id=%d)", id->valueint);
+        else if (result || error) {
+            char *detail = error ? cJSON_PrintUnformatted(error) : NULL;
+            ESP_LOGW(TAG, "Pool rejected share (rpc id=%d): %s", id->valueint, detail ? detail : "no error detail");
+            if (detail) cJSON_free(detail);
+        }
+    }
     cJSON_Delete(root);
 }
 
@@ -142,6 +153,8 @@ static void stratum_task(void *arg)
         int fd = connect_pool();
         if (fd < 0) { vTaskDelay(pdMS_TO_TICKS(10000)); continue; }
         ESP_LOGI(TAG, "Connected to %s:%u", s_host, (unsigned)s_port);
+        struct timeval rcv_timeout = {.tv_sec = 15, .tv_usec = 0};
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &rcv_timeout, sizeof(rcv_timeout));
         s_rpc_id = 0; size_t used = 0;
         cJSON *p = cJSON_CreateArray();
         if (!p) { close(fd); continue; }
