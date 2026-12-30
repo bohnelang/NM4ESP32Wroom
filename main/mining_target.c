@@ -24,7 +24,7 @@ esp_err_t mining_target_from_difficulty(double difficulty, uint8_t target[32])
         memset(target, 0xff, 32); /* target is at least 2^256 */
         return ESP_OK;
     }
-    if (scaled > (long double)UINT64_MAX) {
+    if (scaled > (long double)INT64_MAX) {
         memset(target, 0, 32);
         return ESP_OK;
     }
@@ -46,10 +46,18 @@ esp_err_t mining_target_from_difficulty(double difficulty, uint8_t target[32])
     uint8_t quotient[36] = {0};
     uint64_t remainder = 0;
     for (size_t i = 0; i < sizeof(product); ++i) {
-        /* remainder < divisor; divisor is uint64, so use 128-bit intermediate. */
-        __uint128_t dividend = ((__uint128_t)remainder << 8) | product[i];
-        quotient[i] = (uint8_t)(dividend / divisor);
-        remainder = (uint64_t)(dividend % divisor);
+        /* Bitwise long division: divisor <= INT64_MAX, so 2*remainder+1
+           always fits in uint64_t without compiler-specific 128-bit types. */
+        uint8_t q = 0;
+        for (int bit = 7; bit >= 0; --bit) {
+            remainder = (remainder << 1) | ((product[i] >> bit) & 1u);
+            q <<= 1;
+            if (remainder >= divisor) {
+                remainder -= divisor;
+                q |= 1u;
+            }
+        }
+        quotient[i] = q;
     }
 
     /* Saturate if the quotient needs more than 256 bits. */
