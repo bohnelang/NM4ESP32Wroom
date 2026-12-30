@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "soc/dport_reg.h"
+#include "soc/dport_access.h"
 #include "soc/soc.h"
 
 #include <string.h>
@@ -133,14 +134,6 @@ static esp_err_t sha_hardware_self_test(void)
     s_digest_words_little_endian = little_match;
     xSemaphoreGive(s_sha_mutex);
     return ESP_OK;
-}
-
-static void put_le32(uint8_t *p, uint32_t value)
-{
-    p[0] = (uint8_t)value;
-    p[1] = (uint8_t)(value >> 8);
-    p[2] = (uint8_t)(value >> 16);
-    p[3] = (uint8_t)(value >> 24);
 }
 
 
@@ -393,8 +386,8 @@ esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx)
     }
 
     /* Enable and release reset for the classic ESP32 SHA accelerator. */
-    REG_SET_BIT(DPORT_PERI_CLK_EN_REG, DPORT_PERI_EN_SHA);
-    REG_CLR_BIT(DPORT_PERI_RST_EN_REG,
+    DPORT_REG_SET_BIT(DPORT_PERI_CLK_EN_REG, DPORT_PERI_EN_SHA);
+    DPORT_REG_CLR_BIT(DPORT_PERI_RST_EN_REG,
                 DPORT_PERI_EN_SHA | DPORT_PERI_EN_SECUREBOOT);
 
     if (sha_hardware_self_test() != ESP_OK) {
