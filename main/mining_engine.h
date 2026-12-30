@@ -1,5 +1,6 @@
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include "esp_err.h"
 
@@ -26,6 +27,7 @@ typedef struct {
 typedef void (*mining_result_cb_t)(uint32_t nonce, const uint8_t hash[32],
                                    bool block_candidate, const mining_job_t *job, void *ctx);
 
+esp_err_t mining_engine_sha256(const uint8_t *data, size_t length, uint8_t digest[32]);
 esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx);
 esp_err_t mining_engine_start(const mining_job_t *job);
 esp_err_t mining_engine_set_share_target(const uint8_t target[32]);

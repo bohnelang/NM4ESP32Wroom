@@ -1,7 +1,7 @@
 #include "stratum_job.h"
 
 #include "esp_random.h"
-#include "mbedtls/sha256.h"
+#include "mining_engine.h"
 
 #include <inttypes.h>
 #include <math.h>
@@ -65,8 +65,8 @@ static bool parse_hex32(const cJSON *item, uint32_t *value)
 static bool double_sha256(const uint8_t *data, size_t length, uint8_t out[32])
 {
     uint8_t first[32];
-    return mbedtls_sha256(data, length, first, 0) == 0 &&
-           mbedtls_sha256(first, sizeof(first), out, 0) == 0;
+    return mining_engine_sha256(data, length, first) == ESP_OK &&
+           mining_engine_sha256(first, sizeof(first), out) == ESP_OK;
 }
 
 /* Compact nBits -> little-endian 256-bit target. Reject negative/overflow values. */

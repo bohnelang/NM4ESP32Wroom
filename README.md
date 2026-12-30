@@ -24,11 +24,11 @@ After connection, `GET /health` returns the device health/status response.
 - ESP-IDF startup, NVS initialization and Wi-Fi station connection/retry
 - SNTP synchronization through ESP-IDF
 - Native HTTP health endpoint (ESP-IDF HTTP server + cJSON)
-- mbedTLS double-SHA256 engine for 80-byte Bitcoin block headers
+- Classic ESP32 hardware SHA-256 accelerator for Bitcoin header, coinbase and merkle hashing
 - Nonce search, pool-share and block-target comparison, and mining counters
 - Native Stratum TCP client with subscribe/authorize and reconnect loop
 - Handling of `mining.notify` and `mining.set_difficulty`
-- Coinbase assembly with ExtraNonce1/ExtraNonce2 and double-SHA256
+- Coinbase assembly with ExtraNonce1/ExtraNonce2 and hardware double-SHA256
 - Merkle-branch folding and Bitcoin header construction
 - Compact `nBits` decoding and difficulty-derived share targets
 - Queued `mining.submit` messages, plus accepted/rejected response logging
@@ -58,3 +58,10 @@ intentionally absent.
 Only `CONFIG_IDF_TARGET="esp32"` / ESP32-WROOM-32 is supported. ILI9341,
 ST7789 and all other display paths are removed. ESP32-S2/S3/C3/C6 are out
 of scope.
+
+
+### Classic ESP32 mining implementation
+
+The mining hot path and Stratum job/merkle hashing use the classic ESP32 SHA accelerator through its memory-mapped registers (SHA_TEXT_BASE 0x3FF03000 and START/CONTINUE/LOAD/BUSY control registers). A startup SHA-256 test vector checks the peripheral output byte order before workers start.
+
+Two FreeRTOS mining workers are pinned to CPU 0 and CPU 1 and scan disjoint nonce streams. The ESP32-WROOM-32 has one shared SHA accelerator, not one accelerator per core, so register transactions are serialized with a mutex; both cores run worker tasks, but SHA compression itself is shared hardware. This avoids register-state corruption and makes the dual-worker scheduling explicit.
