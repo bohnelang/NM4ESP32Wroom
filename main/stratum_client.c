@@ -5,6 +5,7 @@
 #include "freertos/task.h"
 #include "lwip/netdb.h"
 #include "lwip/sockets.h"
+#include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -132,7 +133,7 @@ static bool receive_line(int fd, char *buf, size_t cap, size_t *used,
 
 static int send_share(int fd, const share_t *s)
 {
-    char nonce[9]; snprintf(nonce, sizeof(nonce), "%08x", s->nonce);
+    char nonce[9]; snprintf(nonce, sizeof(nonce), "%08" PRIx32, s->nonce);
     cJSON *p = cJSON_CreateArray();
     if (!p) return -1;
     cJSON_AddItemToArray(p, cJSON_CreateString(s_wallet));
