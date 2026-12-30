@@ -394,7 +394,7 @@ esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx)
 
     if (!s_tasks[0]) {
         if (xTaskCreatePinnedToCore(miner_task, "miner0", 4096,
-                                    (void *)(uintptr_t)0, 5,
+                                    (void *)(uintptr_t)0, 1,
                                     &s_tasks[0], 0) != pdPASS) {
             s_tasks[0] = NULL;
             return ESP_ERR_NO_MEM;
