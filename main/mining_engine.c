@@ -244,15 +244,14 @@ static void sha256d_header_hw(const uint8_t header[80], uint32_t nonce,
  * CPU1-only software SHA-256 path. sha2563() uses the upstream Xtensa LX6
  * sha256_compress_ring assembler unchanged; it does not touch SHA MMIO.
  */
-static void sha256d_header_asm(const uint8_t header[80], uint32_t nonce, uint8_t digest[32])
+static void sha256d_header_asm(uint8_t header[80], uint32_t nonce, uint8_t digest[32])
 {
     miner_sha256_hash context;
     uint8_t first_digest[32];
-    uint8_t header_copy[80];
 
-    memcpy(header_copy, header, sizeof(header_copy));
-    write_le32(header_copy + 76, nonce);
-    sha2563(&context, header_copy, sizeof(header_copy));
+    /* The worker owns this header buffer; avoid an 80-byte copy per nonce. */
+    write_le32(header + 76, nonce);
+    sha2563(&context, header, 80);
     memcpy(first_digest, context.bytes, sizeof(first_digest));
     sha2563(&context, first_digest, sizeof(first_digest));
     memcpy(digest, context.bytes, 32);
