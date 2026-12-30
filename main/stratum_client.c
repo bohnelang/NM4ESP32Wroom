@@ -81,6 +81,14 @@ static void handle_line(char *line)
             cJSON *d = cJSON_GetArrayItem(params, 0);
             if (cJSON_IsNumber(d) && d->valuedouble > 0 && s_difficulty)
                 s_difficulty(d->valuedouble);
+        } else if (!strcmp(method->valuestring, "mining.set_extranonce")) {
+            cJSON *en1 = cJSON_GetArrayItem(params, 0);
+            cJSON *en2_size = cJSON_GetArrayItem(params, 1);
+            if (cJSON_IsString(en1) && cJSON_IsNumber(en2_size) &&
+                en2_size->valueint > 0 && en2_size->valueint <= 8 && s_subscribe) {
+                s_subscribe(en1->valuestring, (size_t)en2_size->valueint);
+                ESP_LOGI(TAG, "Pool updated extranonce parameters");
+            }
         }
     }
     cJSON *id = cJSON_GetObjectItemCaseSensitive(root, "id");
