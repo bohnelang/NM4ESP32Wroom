@@ -26,3 +26,10 @@ esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx);
 esp_err_t mining_engine_start(const mining_job_t *job);
 void mining_engine_stop(void);
 void mining_engine_get_stats(mining_stats_t *out);
+
+/*
+ * Convert Bitcoin pool difficulty to the 256-bit share target.
+ * The target is returned little-endian, matching mining_engine_t.
+ * Difficulty 1 uses the Bitcoin diff-1 target 00000000ffff0000...
+ */
+esp_err_t mining_target_from_difficulty(double difficulty, uint8_t target[32]);
