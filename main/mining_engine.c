@@ -292,7 +292,7 @@ static void miner_task(void *arg)
     const unsigned core = (unsigned)(uintptr_t)arg;
     uint8_t header[80];
     uint8_t hash[32];
-    uint32_t midstate[8];
+    uint32_t midstate[8] = {0};
     miner_sha256_hash asm_midstate;
     uint32_t cached_generation = UINT32_MAX;
 
