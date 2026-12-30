@@ -1,8 +1,9 @@
 #include "mining_engine.h"
 #include <math.h>
+#include <stdint.h>
 #include <string.h>
 
-/* Bitcoin difficulty-1 target, represented big-endian for division. */
+/* Bitcoin difficulty-1 target, big-endian: 00000000ffff0000... */
 static const uint8_t s_diff1_target_be[32] = {
     0x00, 0x00, 0x00, 0x00, 0xff, 0xff,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -15,25 +16,50 @@ esp_err_t mining_target_from_difficulty(double difficulty, uint8_t target[32])
     if (!target || !isfinite(difficulty) || difficulty <= 0.0)
         return ESP_ERR_INVALID_ARG;
 
-    /*
-     * Long-double byte-wise division avoids overflowing a 256-bit integer.
-     * Each step divides (remainder * 256 + next_byte) by difficulty.
-     */
-    uint8_t target_be[32];
-    long double remainder = 0.0L;
-    for (size_t i = 0; i < sizeof(target_be); ++i) {
-        long double dividend = remainder * 256.0L +
-                               (long double)s_diff1_target_be[i];
-        long double quotient = floorl(dividend / (long double)difficulty);
-        if (quotient > 255.0L) quotient = 255.0L;
-        if (quotient < 0.0L) quotient = 0.0L;
-        target_be[i] = (uint8_t)quotient;
-        remainder = dividend - quotient * (long double)difficulty;
-        if (remainder < 0.0L) remainder = 0.0L;
+    /* Quantize difficulty to 1e-9 and calculate (diff1 * 1e9) / divisor.
+       The 36-byte intermediate preserves the carry for difficulties < 1. */
+    const uint64_t scale = UINT64_C(1000000000);
+    long double scaled = (long double)difficulty * (long double)scale;
+    if (scaled < 1.0L) {
+        memset(target, 0xff, 32); /* target is at least 2^256 */
+        return ESP_OK;
+    }
+    if (scaled > (long double)UINT64_MAX) {
+        memset(target, 0, 32);
+        return ESP_OK;
+    }
+    uint64_t divisor = (uint64_t)(scaled + 0.5L);
+    if (!divisor) divisor = 1;
+
+    uint8_t product[36] = {0};
+    uint64_t carry = 0;
+    for (int i = 31; i >= 0; --i) {
+        uint64_t value = (uint64_t)s_diff1_target_be[i] * scale + carry;
+        product[i + 4] = (uint8_t)value;
+        carry = value >> 8;
+    }
+    for (int i = 3; i >= 0; --i) {
+        product[i] = (uint8_t)carry;
+        carry >>= 8;
     }
 
-    /* A difficulty above the representable range has a zero target. */
+    uint8_t quotient[36] = {0};
+    uint64_t remainder = 0;
+    for (size_t i = 0; i < sizeof(product); ++i) {
+        /* remainder < divisor; divisor is uint64, so use 128-bit intermediate. */
+        __uint128_t dividend = ((__uint128_t)remainder << 8) | product[i];
+        quotient[i] = (uint8_t)(dividend / divisor);
+        remainder = (uint64_t)(dividend % divisor);
+    }
+
+    /* Saturate if the quotient needs more than 256 bits. */
+    for (size_t i = 0; i < 4; ++i) {
+        if (quotient[i] != 0) {
+            memset(target, 0xff, 32);
+            return ESP_OK;
+        }
+    }
     for (size_t i = 0; i < 32; ++i)
-        target[i] = target_be[31 - i];
+        target[i] = quotient[35 - i];
     return ESP_OK;
 }
