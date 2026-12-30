@@ -99,7 +99,7 @@ static void miner_task(void *arg)
                  * as a valid share after the pool has replaced it.
                  */
                 if (s_callback && job_is_current(generation))
-                    s_callback(nonce, hash, block, s_callback_ctx);
+                    s_callback(nonce, hash, block, &job, s_callback_ctx);
             }
             portENTER_CRITICAL(&s_lock);
             s_stats.hashes++;

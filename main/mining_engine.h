@@ -9,6 +9,10 @@ typedef struct {
     uint8_t block_target[32]; /* little-endian target */
     uint32_t first_nonce;
     uint32_t nonce_stride;
+    char pool_job_id[128];
+    char extra_nonce2_hex[17];
+    char ntime_hex[9];
+    char version_bits_hex[9];
 } mining_job_t;
 
 typedef struct {
@@ -20,7 +24,7 @@ typedef struct {
 } mining_stats_t;
 
 typedef void (*mining_result_cb_t)(uint32_t nonce, const uint8_t hash[32],
-                                   bool block_candidate, void *ctx);
+                                   bool block_candidate, const mining_job_t *job, void *ctx);
 
 esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx);
 esp_err_t mining_engine_start(const mining_job_t *job);

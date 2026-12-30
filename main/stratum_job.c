@@ -37,5 +37,5 @@ esp_err_t stratum_job_build(const cJSON*p,const char*en1,size_t en2n,double diff
  for(int i=0;i<32;i++)j->header[36+i]=hash[31-i];le32(j->header+68,time);le32(j->header+72,bits);target_bits(bits,j->block_target);
  esp_err_t e=mining_target_from_difficulty(diff,j->share_target);if(e!=ESP_OK)return e;
  j->first_nonce=esp_random();j->nonce_stride=1;
- if(strlen(id->valuestring)+1>jidcap)return ESP_ERR_INVALID_SIZE;strcpy(jid,id->valuestring);snprintf(nt,9,"%08x",time);return ESP_OK;
+ if(strlen(id->valuestring)+1>jidcap)return ESP_ERR_INVALID_SIZE;strcpy(jid,id->valuestring);snprintf(nt,9,"%08x",time);\n strlcpy(j->pool_job_id,jid,sizeof(j->pool_job_id));\n strlcpy(j->extra_nonce2_hex,en2hex,sizeof(j->extra_nonce2_hex));\n strlcpy(j->ntime_hex,nt,sizeof(j->ntime_hex));\n strlcpy(j->version_bits_hex,"00000000",sizeof(j->version_bits_hex));\n return ESP_OK;
 }

@@ -18,7 +18,6 @@ static const char *TAG = APP_NAME;
 static char s_extra_nonce1[65];
 static size_t s_extra_nonce2_size;
 static double s_pool_difficulty = 1.0;
-static char s_job_id[128], s_extra_nonce2[17], s_ntime[9];
 
 static void time_service_start(void)
 {
@@ -28,11 +27,11 @@ static void time_service_start(void)
 }
 
 static void mining_result(uint32_t nonce, const uint8_t hash[32],
-                          bool block_candidate, void *ctx)
+                          bool block_candidate, const mining_job_t *job, void *ctx)
 {
     (void)hash; (void)ctx;
-    esp_err_t err = stratum_client_submit_share(s_job_id, s_extra_nonce2,
-                                                 s_ntime, nonce, "00000000");
+    esp_err_t err = stratum_client_submit_share(job->pool_job_id, job->extra_nonce2_hex,
+                                                 job->ntime_hex, nonce, job->version_bits_hex);
     if (err != ESP_OK)
         ESP_LOGW("miner", "Share queue rejected candidate: %s", esp_err_to_name(err));
     else
@@ -70,11 +69,8 @@ static void stratum_notify(const cJSON *params)
         ESP_LOGW("stratum", "Rejected malformed mining.notify: %s", esp_err_to_name(err));
         return;
     }
-    strlcpy(s_job_id, job_id, sizeof(s_job_id));
-    strlcpy(s_extra_nonce2, en2, sizeof(s_extra_nonce2));
-    strlcpy(s_ntime, ntime, sizeof(s_ntime));
     err = mining_engine_start(&job);
-    if (err == ESP_OK) ESP_LOGI("stratum", "Mining job %s started", s_job_id);
+    if (err == ESP_OK) ESP_LOGI("stratum", "Mining job %s started", job_id);
     else ESP_LOGE("stratum", "Could not start mining job: %s", esp_err_to_name(err));
 }
 
