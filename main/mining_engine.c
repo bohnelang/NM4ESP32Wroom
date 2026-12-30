@@ -23,9 +23,12 @@ static void put_le32(uint8_t *p, uint32_t v)
 
 static bool hash_meets_target(const uint8_t hash[32], const uint8_t target[32])
 {
-    for (int i = 31; i >= 0; --i) {
-        if (hash[i] < target[i]) return true;
-        if (hash[i] > target[i]) return false;
+    /* SHA-256 emits the conventional big-endian digest; pool targets are
+       stored little-endian. Compare the most-significant bytes first. */
+    for (int i = 0; i < 32; ++i) {
+        uint8_t target_byte = target[31 - i];
+        if (hash[i] < target_byte) return true;
+        if (hash[i] > target_byte) return false;
     }
     return true;
 }
