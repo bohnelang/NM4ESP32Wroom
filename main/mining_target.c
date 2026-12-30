@@ -16,18 +16,20 @@ esp_err_t mining_target_from_difficulty(double difficulty, uint8_t target[32])
     if (!target || !isfinite(difficulty) || difficulty <= 0.0)
         return ESP_ERR_INVALID_ARG;
 
-    /* Quantize difficulty to 1e-9 and calculate (diff1 * 1e9) / divisor.
-       The 36-byte intermediate preserves the carry for difficulties < 1. */
-    const uint64_t scale = UINT64_C(1000000000);
-    long double scaled = (long double)difficulty * (long double)scale;
-    if (scaled < 1.0L) {
-        memset(target, 0xff, 32); /* target is at least 2^256 */
-        return ESP_OK;
-    }
-    if (scaled > (long double)INT64_MAX) {
+    /* Use as much fixed-point precision as the 64-bit divider permits.
+       A 1e16 scale still keeps byte*scale+carry below INT64_MAX. */
+    const uint64_t preferred_scale = UINT64_C(10000000000000000);
+    long double max_scale = (long double)INT64_MAX / (long double)difficulty;
+    if (max_scale < 1.0L) {
         memset(target, 0, 32);
         return ESP_OK;
     }
+    uint64_t scale = preferred_scale;
+    if (max_scale < (long double)preferred_scale)
+        scale = (uint64_t)max_scale;
+    if (scale == 0) scale = 1;
+    long double scaled = (long double)difficulty * (long double)scale;
+    if (scaled > (long double)INT64_MAX) scaled = (long double)INT64_MAX;
     uint64_t divisor = (uint64_t)(scaled + 0.5L);
     if (!divisor) divisor = 1;
 
