@@ -145,15 +145,12 @@ esp_err_t mining_engine_sha256(const uint8_t *data, size_t length, uint8_t diges
     if ((!data && length != 0) || !digest)
         return ESP_ERR_INVALID_ARG;
 
-    /* Generic hashes (including Stratum coinbase/merkle work) use Xtensa asm. */
+    /* Single SHA-256 for general callers; Stratum performs the second round. */
     miner_sha256_hash context;
-    uint8_t first_digest[32];
     unsigned char empty = 0;
     unsigned char *input = (unsigned char *)(data ? data : &empty);
 
     sha2563(&context, input, length);
-    memcpy(first_digest, context.bytes, sizeof(first_digest));
-    sha2563(&context, first_digest, sizeof(first_digest));
     memcpy(digest, context.bytes, 32);
     return ESP_OK;
 }
