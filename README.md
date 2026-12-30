@@ -72,4 +72,4 @@ Two FreeRTOS mining workers are pinned to CPU 0 and CPU 1 and scan disjoint nonc
 - **Task 0 auf CPU 0:** verwendet ausschließlich den SHA-256-Beschleuniger des klassischen ESP32 über die SHA-MMIO-Register.
 - **Task 1 auf CPU 1:** verwendet die Xtensa-LX6-Assembler-Implementierung aus [Assembly-Implementation-of-SHA-256-for-ESP32-LX6-Xtensa](https://github.com/bohnelang/Assembly-Implementation-of-SHA-256-for-ESP32-LX6-Xtensa), Datei `Version1 - C inline/sha256.c`. Die Funktion `sha256_compress_ring` wird unverändert übernommen und als C++-Quelldatei kompiliert, damit deren Xtensa-GCC-Raw-String-Assemblerliteral unterstützt wird.
 - Der CPU-1-Worker greift nicht auf die SHA-Hardware-Register zu. Beide Worker prüfen disjunkte Nonce-Folgen.
-- Die allgemeine `mining_engine_sha256()`-Funktion bleibt für die Stratum-Job-Aufbereitung auf dem Hardware-SHA-Pfad.
+- Die allgemeine `mining_engine_sha256()`-Funktion für Stratum-Coinbase- und Merkle-Hashes nutzt ebenfalls die Xtensa-Assembler-Implementierung. Damit ist der Hardware-SHA-Pfad auf Task 0 begrenzt; der Hardware-Selbsttest wird beim Start von Task 0 ausgeführt.

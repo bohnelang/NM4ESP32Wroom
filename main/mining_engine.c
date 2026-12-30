@@ -21,6 +21,8 @@
 static const char *TAG = "miner";
 static TaskHandle_t s_tasks[2];
 static SemaphoreHandle_t s_sha_mutex;
+static SemaphoreHandle_t s_sha_init_sem;
+static esp_err_t s_sha_init_result = ESP_ERR_INVALID_STATE;
 static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 static mining_job_t s_job;
 static mining_stats_t s_stats;
@@ -142,56 +144,17 @@ esp_err_t mining_engine_sha256(const uint8_t *data, size_t length, uint8_t diges
 {
     if ((!data && length != 0) || !digest)
         return ESP_ERR_INVALID_ARG;
-    if (!s_sha_mutex) return ESP_ERR_INVALID_STATE;
 
-    xSemaphoreTake(s_sha_mutex, portMAX_DELAY);
+    /* Generic hashes (including Stratum coinbase/merkle work) use Xtensa asm. */
+    miner_sha256_hash context;
+    uint8_t first_digest[32];
+    unsigned char empty = 0;
+    unsigned char *input = (unsigned char *)(data ? data : &empty);
 
-    const uint8_t *cursor = data;
-    size_t remaining = length;
-    bool first_block = true;
-
-    while (remaining >= 64) {
-        for (unsigned i = 0; i < 16; ++i)
-            s_sha_text[i] = read_be32(cursor + i * 4);
-        if (first_block) sha_start();
-        else sha_continue();
-        sha_load();
-        first_block = false;
-        cursor += 64;
-        remaining -= 64;
-    }
-
-    uint8_t final_block[64] = {0};
-    if (remaining) memcpy(final_block, cursor, remaining);
-    final_block[remaining] = 0x80;
-
-    if (remaining >= 56) {
-        for (unsigned i = 0; i < 16; ++i)
-            s_sha_text[i] = read_be32(final_block + i * 4);
-        if (first_block) sha_start();
-        else sha_continue();
-        sha_load();
-        first_block = false;
-        memset(final_block, 0, sizeof(final_block));
-    }
-
-    const uint64_t bit_length = (uint64_t)length * 8u;
-    for (unsigned i = 0; i < 14; ++i)
-        s_sha_text[i] = read_be32(final_block + i * 4);
-    s_sha_text[14] = (uint32_t)(bit_length >> 32);
-    s_sha_text[15] = (uint32_t)bit_length;
-    if (first_block) sha_start();
-    else sha_continue();
-    sha_load();
-
-    for (unsigned i = 0; i < 8; ++i) {
-        if (s_digest_words_little_endian)
-            write_le32(digest + i * 4, s_sha_text[i]);
-        else
-            write_be32(digest + i * 4, s_sha_text[i]);
-    }
-
-    xSemaphoreGive(s_sha_mutex);
+    sha2563(&context, input, length);
+    memcpy(first_digest, context.bytes, sizeof(first_digest));
+    sha2563(&context, first_digest, sizeof(first_digest));
+    memcpy(digest, context.bytes, 32);
     return ESP_OK;
 }
 
@@ -336,6 +299,15 @@ static void miner_task(void *arg)
     uint32_t midstate[8];
     uint32_t cached_generation = UINT32_MAX;
 
+    if (core == 0) {
+        s_sha_init_result = sha_hardware_self_test();
+        xSemaphoreGive(s_sha_init_sem);
+        if (s_sha_init_result != ESP_OK) {
+            ESP_LOGE(TAG, "SHA accelerator self-test failed; CPU0 worker stopped");
+            vTaskDelete(NULL);
+        }
+    }
+
     for (;;) {
         mining_job_t job;
         uint32_t generation;
@@ -409,16 +381,15 @@ esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx)
         s_sha_mutex = xSemaphoreCreateMutex();
         if (!s_sha_mutex) return ESP_ERR_NO_MEM;
     }
+    if (!s_sha_init_sem) {
+        s_sha_init_sem = xSemaphoreCreateBinary();
+        if (!s_sha_init_sem) return ESP_ERR_NO_MEM;
+    }
 
     /* Enable and release reset for the classic ESP32 SHA accelerator. */
     DPORT_REG_SET_BIT(DPORT_PERI_CLK_EN_REG, DPORT_PERI_EN_SHA);
     DPORT_REG_CLR_BIT(DPORT_PERI_RST_EN_REG,
                 DPORT_PERI_EN_SHA | DPORT_PERI_EN_SECUREBOOT);
-
-    if (sha_hardware_self_test() != ESP_OK) {
-        ESP_LOGE(TAG, "SHA accelerator self-test failed; refusing to mine");
-        return ESP_FAIL;
-    }
 
     if (!s_tasks[0]) {
         if (xTaskCreatePinnedToCore(miner_task, "miner0", 4096,
@@ -426,6 +397,11 @@ esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx)
                                     &s_tasks[0], 0) != pdPASS) {
             s_tasks[0] = NULL;
             return ESP_ERR_NO_MEM;
+        }
+        if (xSemaphoreTake(s_sha_init_sem, portMAX_DELAY) != pdTRUE ||
+            s_sha_init_result != ESP_OK) {
+            s_tasks[0] = NULL; /* Task 0 self-deletes after a failed test. */
+            return ESP_FAIL;
         }
     }
 
