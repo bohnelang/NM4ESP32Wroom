@@ -18,3 +18,6 @@ esp_err_t stratum_client_submit_share(const char *job_id,
                                       const char *ntime_hex,
                                       uint32_t nonce,
                                       const char *version_bits_hex);
+
+/* Discard queued shares when a new job replaces the active one. */
+void stratum_client_clear_pending_shares(void);

@@ -226,6 +226,7 @@ static void stratum_task(void *arg)
             ESP_LOGW(TAG, "Pool subscription or authorization failed");
         }
         shutdown(fd, SHUT_RDWR); close(fd);
+        xQueueReset(s_shares);
         ESP_LOGW(TAG, "Pool disconnected; reconnecting");
         vTaskDelay(pdMS_TO_TICKS(5000));
     }
@@ -264,4 +265,9 @@ esp_err_t stratum_client_submit_share(const char *job_id, const char *en2,
     strlcpy(s.en2, en2, sizeof(s.en2)); strlcpy(s.ntime, ntime, sizeof(s.ntime));
     strlcpy(s.version_bits, version_bits, sizeof(s.version_bits)); s.nonce = nonce;
     return xQueueSend(s_shares, &s, 0) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;
+}
+
+void stratum_client_clear_pending_shares(void)
+{
+    if (s_shares) xQueueReset(s_shares);
 }

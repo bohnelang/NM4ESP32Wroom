@@ -69,6 +69,7 @@ static void stratum_notify(const cJSON *params)
         ESP_LOGW("stratum", "Rejected malformed mining.notify: %s", esp_err_to_name(err));
         return;
     }
+    stratum_client_clear_pending_shares();
     err = mining_engine_start(&job);
     if (err == ESP_OK) ESP_LOGI("stratum", "Mining job %s started", job_id);
     else ESP_LOGE("stratum", "Could not start mining job: %s", esp_err_to_name(err));
