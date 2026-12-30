@@ -244,17 +244,16 @@ static void sha256d_header_hw(const uint8_t header[80], uint32_t nonce,
  * CPU1-only software SHA-256 path. sha2563() uses the upstream Xtensa LX6
  * sha256_compress_ring assembler unchanged; it does not touch SHA MMIO.
  */
-static void sha256d_header_asm(uint8_t header[80], uint32_t nonce, uint8_t digest[32])
+static void sha256d_header_asm(uint8_t header[80], uint32_t nonce,
+                               const miner_sha256_hash *midstate,
+                               uint8_t digest[32])
 {
     miner_sha256_hash context;
-    uint8_t first_digest[32];
 
-    /* The worker owns this header buffer; avoid an 80-byte copy per nonce. */
+    /* Only the 16-byte tail and the second SHA block are compressed per nonce. */
     write_le32(header + 76, nonce);
-    sha2563(&context, header, 80);
-    memcpy(first_digest, context.bytes, sizeof(first_digest));
-    sha2563(&context, first_digest, sizeof(first_digest));
-    memcpy(digest, context.bytes, 32);
+    sha256d_header_midstate3(midstate, &context, header);
+    memcpy(digest, context.bytes, sizeof(context.bytes));
 }
 
 static bool load_job(mining_job_t *job, uint32_t *generation)
@@ -294,6 +293,7 @@ static void miner_task(void *arg)
     uint8_t header[80];
     uint8_t hash[32];
     uint32_t midstate[8];
+    miner_sha256_hash asm_midstate;
     uint32_t cached_generation = UINT32_MAX;
 
     if (core == 0) {
@@ -320,6 +320,8 @@ static void miner_task(void *arg)
             memcpy(header, job.header, sizeof(header));
             if (core == 0) {
                 sha256_header_midstate(header, midstate);
+            } else {
+                sha256midstate_bytes3(&asm_midstate, header);
             }
             cached_generation = generation;
             set_worker_active(core, true);
@@ -338,7 +340,7 @@ static void miner_task(void *arg)
             if (core == 0) {
                 sha256d_header_hw(header, nonce, midstate, hash);
             } else {
-                sha256d_header_asm(header, nonce, hash);
+                sha256d_header_asm(header, nonce, &asm_midstate, hash);
             }
 
             if (hash_meets_target(hash, job.share_target)) {

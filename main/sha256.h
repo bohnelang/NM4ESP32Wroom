@@ -22,6 +22,10 @@ extern "C" {
 #endif
 
 void sha256_transform3(miner_sha256_hash *ctx, unsigned char *msg);
+void sha256midstate_bytes3(miner_sha256_hash *ctx, const unsigned char header[80]);
+void sha256d_header_midstate3(const miner_sha256_hash *midstate,
+                              miner_sha256_hash *ctx,
+                              const unsigned char header[80]);
 void sha2563(miner_sha256_hash *ctx, unsigned char *msg, size_t len);
 void sha256midstate3(miner_sha256_hash *ctx, hash_block *hb);
 bool sha256header3(miner_sha256_hash *midpoint, miner_sha256_hash *ctx,

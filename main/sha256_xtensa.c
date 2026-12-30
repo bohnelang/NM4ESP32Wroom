@@ -53,7 +53,7 @@ static inline void sha256_store_be32(unsigned char *dst, uint32_t value)
 
 
 
-static inline void sha256_compress_ring(uint32_t state[8], const unsigned char block[64])
+static __attribute__((noinline)) void sha256_compress_ring(uint32_t state[8], const unsigned char block[64])
 {
 // ESP32 / Xtensa LX6: GCC extended inline assembly
 // reg_ptr1 is fixed to a2; reg_ptr2 is fixed to a3.
@@ -4469,6 +4469,50 @@ void sha256_transform3(miner_sha256_hash *ctx, unsigned char *msg)
         sha256_compress_ring(ctx->hash, msg);
 }
 
+
+
+/* Precompute the first 64 bytes of an 80-byte Bitcoin header once per job. */
+void sha256midstate_bytes3(miner_sha256_hash *ctx, const unsigned char header[80])
+{
+    static const uint32_t initial_state[8] = {
+        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+    };
+    memcpy(ctx->hash, initial_state, sizeof(initial_state));
+    sha256_compress_ring(ctx->hash, header);
+}
+
+/* Complete SHA256d using a cached 64-byte header midstate. */
+void sha256d_header_midstate3(const miner_sha256_hash *midstate,
+                              miner_sha256_hash *ctx,
+                              const unsigned char header[80])
+{
+    unsigned char block[64] = {0};
+    uint32_t first_state[8];
+    static const uint32_t initial_state[8] = {
+        0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+        0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u
+    };
+
+    memcpy(first_state, midstate->hash, sizeof(first_state));
+    memcpy(block, header + 64, 16);
+    block[16] = 0x80u;
+    block[62] = 0x02u;
+    block[63] = 0x80u;
+    sha256_compress_ring(first_state, block);
+
+    for (unsigned i = 0; i < 8; ++i)
+        sha256_store_be32(&block[i * 4u], first_state[i]);
+    memset(block + 32, 0, 32);
+    block[32] = 0x80u;
+    block[62] = 0x01u;
+    block[63] = 0x00u;
+
+    memcpy(ctx->hash, initial_state, sizeof(initial_state));
+    sha256_compress_ring(ctx->hash, block);
+    for (unsigned i = 0; i < 8; ++i)
+        ctx->hash[i] = BYTESWAP32(ctx->hash[i]);
+}
 
 void sha2563(miner_sha256_hash *ctx, unsigned char *msg, size_t len)
 {
