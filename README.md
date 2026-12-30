@@ -65,3 +65,11 @@ of scope.
 The mining hot path and Stratum job/merkle hashing use the classic ESP32 SHA accelerator through its memory-mapped registers (SHA_TEXT_BASE 0x3FF03000 and START/CONTINUE/LOAD/BUSY control registers). A startup SHA-256 test vector checks the peripheral output byte order before workers start.
 
 Two FreeRTOS mining workers are pinned to CPU 0 and CPU 1 and scan disjoint nonce streams. The ESP32-WROOM-32 has one shared SHA accelerator, not one accelerator per core, so register transactions are serialized with a mutex; both cores run worker tasks, but SHA compression itself is shared hardware. This avoids register-state corruption and makes the dual-worker scheduling explicit.
+
+
+### SHA-256 Worker-Zuordnung
+
+- **Task 0 auf CPU 0:** verwendet ausschließlich den SHA-256-Beschleuniger des klassischen ESP32 über die SHA-MMIO-Register.
+- **Task 1 auf CPU 1:** verwendet die Xtensa-LX6-Assembler-Implementierung aus [Assembly-Implementation-of-SHA-256-for-ESP32-LX6-Xtensa](https://github.com/bohnelang/Assembly-Implementation-of-SHA-256-for-ESP32-LX6-Xtensa), Datei `Version1 - C inline/sha256.c`. Die Funktion `sha256_compress_ring` wird unverändert übernommen und als C++-Quelldatei kompiliert, damit deren Xtensa-GCC-Raw-String-Assemblerliteral unterstützt wird.
+- Der CPU-1-Worker greift nicht auf die SHA-Hardware-Register zu. Beide Worker prüfen disjunkte Nonce-Folgen.
+- Die allgemeine `mining_engine_sha256()`-Funktion bleibt für die Stratum-Job-Aufbereitung auf dem Hardware-SHA-Pfad.

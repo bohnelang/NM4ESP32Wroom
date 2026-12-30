@@ -1,4 +1,5 @@
 #include "mining_engine.h"
+#include "sha256.h"
 
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -278,6 +279,24 @@ static void sha256d_header_hw(const uint8_t header[80], uint32_t nonce,
     xSemaphoreGive(s_sha_mutex);
 }
 
+
+/*
+ * CPU1-only software SHA-256 path. sha2563() uses the upstream Xtensa LX6
+ * sha256_compress_ring assembler unchanged; it does not touch SHA MMIO.
+ */
+static void sha256d_header_asm(const uint8_t header[80], uint8_t digest[32])
+{
+    miner_sha256_hash context;
+    uint8_t first_digest[32];
+    uint8_t header_copy[80];
+
+    memcpy(header_copy, header, sizeof(header_copy));
+    sha2563(&context, header_copy, sizeof(header_copy));
+    memcpy(first_digest, context.bytes, sizeof(first_digest));
+    sha2563(&context, first_digest, sizeof(first_digest));
+    memcpy(digest, context.bytes, 32);
+}
+
 static bool load_job(mining_job_t *job, uint32_t *generation)
 {
     bool available;
@@ -330,7 +349,9 @@ static void miner_task(void *arg)
 
         if (generation != cached_generation) {
             memcpy(header, job.header, sizeof(header));
-            sha256_header_midstate(header, midstate);
+            if (core == 0) {
+                sha256_header_midstate(header, midstate);
+            }
             cached_generation = generation;
             set_worker_active(core, true);
         }
@@ -345,7 +366,11 @@ static void miner_task(void *arg)
         const uint32_t nonce_step = stride * 2u;
 
         while (job_is_current(generation)) {
-            sha256d_header_hw(header, nonce, midstate, hash);
+            if (core == 0) {
+                sha256d_header_hw(header, nonce, midstate, hash);
+            } else {
+                sha256d_header_asm(header, hash);
+            }
 
             if (hash_meets_target(hash, job.share_target)) {
                 bool block = hash_meets_target(hash, job.block_target);
@@ -414,7 +439,7 @@ esp_err_t mining_engine_init(mining_result_cb_t callback, void *ctx)
         }
     }
 
-    ESP_LOGI(TAG, "ESP32 hardware SHA-256 miner ready (workers on cores 0 and 1)");
+    ESP_LOGI(TAG, "Miner ready: CPU0 uses ESP32 SHA hardware; CPU1 uses Xtensa assembly SHA-256");
     return ESP_OK;
 }
 
